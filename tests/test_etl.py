@@ -156,6 +156,17 @@ def test_load_dotenv_does_not_override_existing(monkeypatch, tmp_path):
     assert os.environ["AMLOP_C"] == "x=y"
 
 
+def test_load_dotenv_strips_trailing_comments(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("AMLOP_D=etl  # local user\nAMLOP_E=pa#ss\nAMLOP_F='keep # this'\n")
+    for key in ("AMLOP_D", "AMLOP_E", "AMLOP_F"):
+        monkeypatch.delenv(key, raising=False)
+    db.load_dotenv(env)
+    assert os.environ["AMLOP_D"] == "etl"
+    assert os.environ["AMLOP_E"] == "pa#ss"
+    assert os.environ["AMLOP_F"] == "keep # this"
+
+
 def test_schema_statements_cover_all_tables():
     text = " ".join(db.schema_statements()).lower()
     for table in ("ingestion_batches", "batch_sources", "customers", "orders", "labels", "rejected_rows"):

@@ -44,6 +44,7 @@ Other entry points:
 
 - `python -m amlop_ca1.etl --batch <suffix> [--url-prefix ...]` loads without retraining.
 - `python -m amlop_ca1.registry --batch base` ranks the base runs and registers the top two; `--promote-run <run_id>` applies the team's choice at the scrum review.
+- Every pipeline run moves `@champion` and `@challenger` to the top two runs of that ETL run. After the team promotes a different model with `registry --promote-run`, run later batches with `pipeline --no-promote` (the runs are still logged and ranked in the report) so the agreed champion stays in place until the next review.
 - `python -m amlop_ca1.pipeline --serve` keeps a Prefect deployment running so a batch can be started from the Prefect UI with parameters. Start `prefect server start` in another terminal first and set `PREFECT_API_URL=http://127.0.0.1:4200/api`; without a server the flow runs on a temporary local Prefect API.
 
 ## How a batch is loaded
@@ -56,6 +57,7 @@ The batch protocol in [database.md](database.md) is implemented in `etl.run_etl`
 4. **Comparison with stored data.**
    - Orders: new rows are inserted, identical rows are no-ops, rows that differ from a stored order are quarantined.
    - Customers: rows are "last 50 days" activity snapshots, so a newer snapshot replaces the stored values. The first `batch_id` is kept for lineage. This changes the earlier "quarantine customer changes" proposal; quarantining would have rejected the labels of every returning customer whose counts moved.
+     Because the latest load always wins, load batches in date order. Re-loading an older batch with `--force-reload`, or loading batches out of order, replaces newer customer snapshots with older ones; if that happens, reload the newest batch afterwards with `--force-reload`.
    - Labels: inserted only if the order and customer exist (in this batch or an earlier one). Conflicting labels, labels whose order was quarantined in this batch and labels with no parent are rejected.
 5. **Accounting.** Every rejected source row is stored in `rejected_rows` with its zero-based row number and reason. `batch_sources` records input, accepted and rejected counts per file (input = accepted + rejected).
 6. **Transaction.** All data for one batch commits together. On any error the data is rolled back and the batch is marked `failed` with a short message. URLs and credentials are stripped from that message.

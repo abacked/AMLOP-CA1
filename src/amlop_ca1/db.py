@@ -32,7 +32,8 @@ LOOPBACK_NAMES = {"localhost"}
 def load_dotenv(path=".env", override=False):
     """Read KEY=VALUE lines from a local .env file into os.environ.
 
-    Lines starting with # and blank lines are ignored. Existing environment
+    Lines starting with # and blank lines are ignored, as is a trailing
+    " # comment" after an unquoted value. Existing environment
     variables win unless override is true. Missing files are ignored.
     """
     path = Path(path)
@@ -50,6 +51,12 @@ def load_dotenv(path=".env", override=False):
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
             value = value[1:-1]
+        else:
+            # Unquoted values may carry a trailing comment: KEY=value  # note
+            # A "#" with no space before it stays part of the value.
+            for marker in (" #", "\t#"):
+                if marker in value:
+                    value = value.split(marker, 1)[0].rstrip()
         if override or key not in os.environ:
             os.environ[key] = value
             loaded[key] = value
