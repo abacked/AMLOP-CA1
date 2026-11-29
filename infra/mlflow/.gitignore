@@ -1,0 +1,4 @@
+# Created by `eb init`; holds per-machine settings, keep it out of Git.
+.elasticbeanstalk/*
+!.elasticbeanstalk/*.cfg.yml
+!.elasticbeanstalk/*.global.yml

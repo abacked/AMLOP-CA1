@@ -1,0 +1,30 @@
+# Team MLflow tracking server.
+# Defaults: SQLite backend store and artifacts in /mlflow inside the container,
+# served through the tracking server (clients get mlflow-artifacts: URIs).
+# Every setting can be overridden with an environment variable, see entrypoint.sh.
+ARG BASE_IMAGE=python:3.12-slim
+FROM ${BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# pymysql: lets BACKEND_STORE_URI point at an RDS MySQL database later.
+# boto3:   lets ARTIFACTS_DESTINATION point at an S3 bucket later.
+RUN pip install mlflow==3.18.0 pymysql==1.1.2 boto3==1.44.13
+
+RUN useradd --system --create-home --uid 1000 mlflow \
+    && mkdir -p /mlflow/artifacts \
+    && chown -R mlflow:mlflow /mlflow
+
+COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh
+
+VOLUME ["/mlflow"]
+EXPOSE 5000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT', '5000'), timeout=4)" || exit 1
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
