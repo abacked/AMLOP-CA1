@@ -27,6 +27,8 @@ The three supplied base CSVs are stored in `data/` with Git LFS. Install Git LFS
 
 ## Team workflow
 
+Codex Cloud installation and test commands are documented in [docs/codex-cloud.md](docs/codex-cloud.md). Hosted publication and live-service access must be verified separately from local tests.
+
 1. Refine the Product Backlog Items in GitHub Issues during the Week 3 requirements meeting. Set estimates with the team.
 2. Add each issue to the GitHub Project. During Week 4 sprint planning, break PBIs into assigned tasks.
 3. Create a branch for each task (`feature/<issue-number>-short-name`), open a pull request, and request a teammate review.
