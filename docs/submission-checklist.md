@@ -1,5 +1,7 @@
 # Part 2 submission checklist (status 29 Nov 2026)
 
+Setting up on another machine: [handoff.md](handoff.md).
+
 Deadline: **30 Nov 2026, 9:00 am SGT** on Brightspace (Agile MLOps → Assessments → CA1). Group part: one submission per team. Individual part, SPA survey and integrity declaration: each student.
 
 Legend: ✅ done and verified · 🟡 done in code, needs a live AWS check · ❌ not done
@@ -40,7 +42,7 @@ Legend: ✅ done and verified · 🟡 done in code, needs a live AWS check · �
 | Item | Status |
 | --- | --- |
 | Product backlog and estimates | ✅ (Part 1) |
-| Sprint boards, task issues and PR reviews | 🟡 update issues #24, #25, #26, #29, #30, #34, #36, #37 and the board; review and merge open PRs |
+| Sprint boards, task issues and PR reviews | ✅ board and issues updated 29 Nov; PRs #14, #66, #67, #69, #70, #71, #73, #74, #75 reviewed and merged |
 | Contribution split for the presentation | ❌ team to agree |
 
 ## Individual (15%), each student on their own
@@ -57,4 +59,4 @@ Legend: ✅ done and verified · 🟡 done in code, needs a live AWS check · �
 - [ ] `CA2_individual_submission` template filled (each student)
 - [ ] Integrity and AI usage declaration form (each student)
 - [ ] SPA survey on my-sp.bluera.com (each student)
-- [ ] Presentation (≤ 10 minutes) and demo rehearsal: [demo-runbook.md](demo-runbook.md), PR #71
+- [ ] Presentation (≤ 10 minutes) and demo rehearsal: plan in [presentation.md](presentation.md) (TBDs to fill), demo steps in [demo-runbook.md](demo-runbook.md)
