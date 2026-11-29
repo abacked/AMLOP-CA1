@@ -1,0 +1,12 @@
+# Tested Python 3.12 direct dependencies; includes pending model/schema tooling.
+numpy==2.5.4
+pandas==3.1.0
+scikit-learn==1.9.1
+matplotlib==3.10.8
+ipykernel==7.4.0
+nbconvert==7.17.2
+pytest==9.2.0
+pyarrow==26.0.1
+mlflow==3.18.0
+xgboost==3.4.1
+PyMySQL==1.1.2
