@@ -2,8 +2,9 @@
 
 Simulates a future batch from the base CSVs: a sample of orders is split by date
 into an "old" and a "new" batch, each written as its own three files. Each batch
-is cleaned on its own, as the ETL will, then both are combined to retrain. Uses
-only the supplied base data; skipped when the base CSVs are not available.
+is cleaned on its own, as the ETL will, then both are combined to retrain. The
+last two tests run the Prefect pipeline on that data without MySQL. Uses only
+the supplied base data; skipped when the base CSVs are not available.
 """
 
 import logging
@@ -105,3 +106,79 @@ def test_retrain_logs_named_run_for_new_batch(cleaned, version):
     rows = int(run.data.params["train_rows"]) + int(run.data.params["valid_rows"]) + int(run.data.params["test_rows"])
     assert rows == len(combined)
     assert 0 < run.data.metrics["test_pr_auc"] <= 1
+
+
+# The Prefect flow with the two database steps swapped out, so these run without MySQL.
+
+@pytest.fixture(scope="module")
+def prefect_server():
+    pytest.importorskip("prefect")
+    from prefect.testing.utilities import prefect_test_harness
+    with prefect_test_harness():
+        yield
+
+
+@pytest.fixture
+def flow_without_db(cleaned, prefect_server, monkeypatch, tmp_path):
+    from prefect import task
+    from prefect.cache_policies import NO_CACHE
+    from amlop_ca1 import pipeline
+
+    combined = pd.concat([cleaned["old"], cleaned["new"]], ignore_index=True)
+
+    @task(cache_policy=NO_CACHE)
+    def fake_load(batch, data_dir, url_prefix, urls, force_reload):
+        return {"status": "loaded", "batch": batch}
+
+    @task(cache_policy=NO_CACHE)
+    def fake_read():
+        return combined, {"orders": len(combined)}
+
+    monkeypatch.setattr(pipeline, "extract_and_load", fake_load)
+    monkeypatch.setattr(pipeline, "read_training_data", fake_read)
+    monkeypatch.setattr(pipeline, "REPORT_DIR", tmp_path / "reports")
+    monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "test-fraud")
+    monkeypatch.setattr(train_rz23, "EXPERIMENT", "test-fraud")
+    return pipeline, combined
+
+
+def test_pipeline_runs_are_linked_to_the_execution_and_all_data(flow_without_db):
+    from amlop_ca1 import registry
+    pipeline, combined = flow_without_db
+
+    result = pipeline.fraud_pipeline(batch="new")
+    runs = mlflow.search_runs(experiment_names=["test-fraud"],
+                              filter_string=f"tags.etl_run = '{result['etl_run']}'")
+    assert len(runs) == len(pipeline.TEAM_MODELS)
+    for _, run in runs.iterrows():
+        assert run["tags.batch"] == "new"
+        assert run["tags.mlflow.runName"] == f"{result['etl_run']}-{run['tags.contributor']}-{run['tags.version']}"
+        rows = int(run["params.train_rows"]) + int(run["params.valid_rows"]) + int(run["params.test_rows"])
+        assert rows == len(combined)
+
+    champion = mlflow.MlflowClient().get_model_version_by_alias(registry.MODEL_NAME, "champion")
+    assert champion.run_id in set(runs["run_id"])
+
+
+def test_one_failed_model_leaves_the_champion_unchanged(flow_without_db, tmp_path, monkeypatch):
+    from sklearn.dummy import DummyClassifier
+    from amlop_ca1 import registry, train_abacked
+    pipeline, combined = flow_without_db
+
+    # An existing champion from an earlier run.
+    mlflow.set_experiment("test-fraud")
+    with mlflow.start_run(run_name="earlier") as run:
+        mlflow.sklearn.log_model(DummyClassifier().fit([[0], [1]], [0, 1]), name="model")
+    old_version = registry.register_run(run.info.run_id)
+    registry.set_alias("champion", old_version)
+
+    def broken_train(*args, **kwargs):
+        raise RuntimeError("training failed")
+
+    monkeypatch.setattr(train_abacked, "train", broken_train)
+    with pytest.raises(RuntimeError, match="training failed"):
+        pipeline.fraud_pipeline(batch="new")
+
+    champion = mlflow.MlflowClient().get_model_version_by_alias(registry.MODEL_NAME, "champion")
+    assert champion.version == old_version
+    assert not (tmp_path / "reports").exists()
