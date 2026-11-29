@@ -50,11 +50,17 @@ def is_main_spelling(column, aliases):
     return column.isin(main.to_numpy())
 
 
+def is_lfs_pointer(path):
+    with open(path, "rb") as handle:
+        return handle.read(40).startswith(b"version https://git-lfs")
+
+
 @pytest.fixture(scope="module")
 def clean_sample():
     """raw base rows with none of the known issues, as loaded by load_csv."""
-    if not (DATA_DIR / "labels_base.csv").exists():
-        pytest.skip(f"_base CSVs not found in {DATA_DIR}")
+    labels_file = DATA_DIR / "labels_base.csv"
+    if not labels_file.exists() or is_lfs_pointer(labels_file):
+        pytest.skip(f"_base CSVs not found in {DATA_DIR} (or they are Git LFS pointers)")
     customers, orders, labels = cl.load_batch(DATA_DIR, "base")
 
     customers = customers[

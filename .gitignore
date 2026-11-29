@@ -12,6 +12,7 @@ labels_*.csv
 
 # Credentials and local configuration
 .env
+certs/
 .env.*
 !.env.example
 *.pem
@@ -45,3 +46,4 @@ Thumbs.db
 
 # Local course files (spec, templates, screenshots); never committed
 private/
+
