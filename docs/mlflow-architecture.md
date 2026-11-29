@@ -94,8 +94,7 @@ SQLite-to-MySQL data-transfer command.**
    Initialize the empty target database using MLflow's schema, never the fraud
    detection schema.sql. Apply MLflow upgrades only after backing up and rehearsing
    the pinned version's migration requirements.
-4. There is **no tested automatic cross-database historical migration in this
-   repository**. A full identity-preserving SQLite-to-MySQL transfer requires a
+4. A pinned, rehearsed migration is now available in `infra/mlflow/migrate_metadata.py`; see `mlflow-durability.md`. Other versions and schemas require a fresh rehearsal. A full identity-preserving SQLite-to-MySQL transfer requires a
    separately tested migration covering every metadata/registry/dataset/model
    table, IDs, relationships, timestamps, constraints and aliases. A generic SQL
    dump or copying just `runs` is insufficient. Do not run an unreviewed transfer
@@ -147,13 +146,9 @@ timestamps and a SHA-256 digest. It excludes `.env`, populated settings, AWS key
 `.elasticbeanstalk` machine state, tests and all database/model data. Build the
 image and rerun smoke tests on the resulting archive before any live deployment.
 
-## Actual blockers
+## Deployment evidence
 
-No AWS CLI credentials, database endpoint credentials or approved S3 bucket
-configuration are available in this session. No RDS schema migration, S3 copy,
-EB deploy/restart/replacement or durable-storage claim has been made. Local
-offline checks can validate configuration and packaging only. #41 has a written
-proposal; #42/#43 remain pending actual authorized rollout and evidence.
+The RDS/S3 cutover and application-restart checks are completed. See [mlflow-durability.md](mlflow-durability.md) for the exact observed counts, source hash, runtime permissions, trigger-setting restoration and completed replacement validation. The earlier proposal is retained above to explain the migration decisions.
 
 References: [MLflow backend stores](https://mlflow.org/docs/latest/tracking/backend-stores/),
 [MLflow artifact stores](https://mlflow.org/docs/latest/self-hosting/architecture/artifact-store/),

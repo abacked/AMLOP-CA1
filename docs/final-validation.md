@@ -4,7 +4,7 @@ Executed 30 November 2026 (Singapore time), based on main 856c413962c5497de9c554
 
 ## Automated checks
 
-- `python -m pytest tests -q -p no:cacheprovider --tb=short -W error`: **195 passed, no skips, 673.92 seconds**. The JUnit suite timer is 673.841 seconds.
+- `python -m pytest tests -q -p no:cacheprovider --tb=short -W error`: **201 passed, no skips, 346.98 seconds**, including the added metadata migration regressions.
 - All MySQL integration checks used an isolated loopback **MySQL 8.0.44** database with the required `test_amlop_` prefix. No production credentials or database were used.
 - `python -m unittest discover -s infra/mlflow -p test_preflight.py`: **7 passed**.
 - Bash syntax checks passed for both deployment shell scripts. `git diff --check` passed.
@@ -33,6 +33,12 @@ Three actual SQL queries ran on the full base data in an isolated local MySQL da
 - Actual HTML, aggregate CSVs, charts and an uncropped Prefect UI screenshot are included in the local review package.
 - Fifteen analytics tests include actual SQL, repeat execution after changed labels, unknown-label denominators, composite joins and report edge cases.
 
-## Access and verification gaps
+## Later live verification
 
-No private RDS connection settings or AWS credentials were available for this final session. The new analytics still needs an RDS TLS run and a permitted new-batch refresh. The proposed MLflow RDS/S3 storage migration, live deployment, restart, replacement and recovery checks have not been performed. Offline preflight and a health endpoint cannot establish durability. The optional AWS Prefect challenge was not attempted.
+After the initial local checks, live RDS analytics completed as flow frisky-ara (156071ab-9505-45b1-9e61-4c96a99367ad) in 12.85 seconds, using MySQL 8.4.11 with certificate and hostname verification. The RDS/S3 MLflow cutover and application-restart reloads also passed; exact evidence is in mlflow-durability.md. Managed instance-replacement reloads also passed; see the deployment evidence. The optional AWS Prefect challenge was not attempted. Interview-batch execution remains reserved for the tutor-provided URLs.
+
+## Final live pipeline
+
+The final live Prefect flow attentive-potoo (88ff0eff-3a88-4c3f-a466-3ffd8e721b79) completed in 140.18 seconds wall time. Batch etl-base-20261129T202157Z reused the already-loaded base manifest, retrained all four models against RDS, logged to the RDS/S3 service and promoted Joshua v2 to champion version 5 and Ivin v2 to challenger version 6. This is an existing-base retraining measurement, not a guarantee for an unseen download batch.
+
+Both final aliases are subject to a separate fresh-client reload and inference check recorded in the package evidence.

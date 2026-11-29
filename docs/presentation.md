@@ -1,26 +1,11 @@
-# Ten-minute presentation and live demonstration
+# Interview presentation and demonstration
 
-The prepared ten-slide deck distinguishes local model experiments from the shared-server batch and names remaining verification gaps. The presentation totals about nine minutes, leaving one minute for transitions. Rehearse personally before presenting.
+The 12-slide deck preserves Ivin's original charts, tables and structure. It covers data cleaning, leakage-safe features, four model iterations, schema, automated retraining, durable MLflow, contributions and demonstration steps. Local diagnostic metrics are labelled separately from final shared-server results. The Likely questions slide is removed.
 
-| Slide | Topic | Target |
-| --- | --- | --- |
-| 1 | Fraud detection before shipment; Team 7 | 0:30 |
-| 2 | Data quality, 949,871 labelled rows, rejected unmatched labels | 0:45 |
-| 3 | Seven order-time predictors and leakage exclusions | 1:00 |
-| 4 | Composite database keys, relationships and batch lineage | 0:45 |
-| 5 | Four models on a chronological 70/15/15 split | 1:00 |
-| 6 | Joshua's baseline versus nonlinear v2 and review workload | 1:00 |
-| 7 | Live MLflow experiment, linked runs and model registry | 1:15 |
-| 8 | New three-file batch: download, clean, load, retrain, compare | 1:00 |
-| 9 | Existing SQLite deployment and proposed durable RDS/S3 architecture | 1:00 |
-| 10 | Contributions, limitations and interview readiness | 0:45 |
+The final live Prefect flow attentive-potoo (88ff0eff-3a88-4c3f-a466-3ffd8e721b79) completed in 140.18 seconds wall time. Batch etl-base-20261129T202157Z reused the already-loaded base manifest, retrained all four models against RDS, logged to the RDS/S3 service and promoted Joshua v2 to champion version 5 and Ivin v2 to challenger version 6. This is an existing-base retraining measurement, not a guarantee for an unseen download batch.
 
-Slide 5/6 numbers describe the recorded local base-data comparison and are labelled accordingly. The shared-server production batch has Joshua v2 validation PR-AUC 0.459817 and Ivin v2 0.454469. Do not combine metrics across different runs or choose settings using the final test set. Explain that class weighting and a validation-selected threshold trade false alarms against missed fraud.
+The live MLflow service now uses verified-TLS RDS MySQL 8.4.11 for metadata and private, versioned, encrypted S3 for artifacts. All 70 metadata tables and 56 original artifact files were verified; eight historical runs and both original registry versions were retained. Reloads passed after an application restart and an actual managed EC2 instance replacement. The exact deployed six-file source ZIP is included; SHA-256 ab73ef67f7b842cbfe2c79db3934945f10932680f498cc5bd86612e9349982fb. See docs/mlflow-durability.md and validation/ for the observed evidence. Private rollback snapshots remain off-instance.
 
-Before the slot, verify the permitted RDS network route and private TLS configuration, shared MLflow access, and each student's local Prefect UI. The new Joshua flow has a 16-second local full-base validation; its live RDS check remains pending. See `analytics-abacked.md`.
+Joshua's individual live RDS analytics flow completed in 12.85 seconds with both certificate and hostname verification. The optional AWS-hosted Prefect challenge is not claimed.
 
-For the group demo, use the tutor's three new URLs only when instructed. Follow `demo-runbook.md`; show lineage, accepted/rejected rows and all four freshly named runs. Successful repeated manifests skip the load; explicit reloads retain the running-batch guard. The previously recorded base retraining run took 120 seconds; that does not guarantee the timing of an unseen batch.
-
-The current MLflow service retains SQLite and instance-local artifacts. The prepared RDS/S3 migration is not deployed or durability-verified. Historical XGBoost artifacts failed Windows reload; new portable validation artifacts passed. Registry aliases remain unchanged pending actual team review.
-
-Agree the presenters and contribution percentages together. Do not infer agreement or rehearsal attendance from this plan. Each member must understand the full group pipeline and demonstrate their own individual analysis.
+Before the interview, agree presenter roles and contribution percentages together. Demonstrate the tutor-provided new batch only when instructed, following docs/demo-runbook.md. Show batch lineage, rejection evidence, four finished runs and reloaded champion/challenger predictions. Do not claim a joint review or disaster-recovery restore that has not occurred.

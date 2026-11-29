@@ -62,6 +62,38 @@ def test_top_two_are_registered_with_aliases(tracking):
     assert champion.run_id == best and challenger.run_id == second
     assert [p["alias"] for p in promoted] == ["champion", "challenger"]
     assert champion.tags["contributor"] == "a"
+    for alias in ("champion", "challenger"):
+        restored = mlflow.sklearn.load_model(f"models:/test-model@{alias}")
+        assert restored.predict([[0], [1]]).tolist() == [0, 0]
+
+
+def test_register_legacy_run_keeps_run_artifact_path():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    client = Mock()
+    client.get_run.return_value = SimpleNamespace(data=SimpleNamespace(tags={}), outputs=None)
+    client.create_model_version.return_value = SimpleNamespace(version="1")
+    assert registry.register_run("legacy-run", "legacy-model", client) == "1"
+    assert client.create_model_version.call_args.kwargs["source"] == "runs:/legacy-run/model"
+
+
+def test_register_ambiguous_logged_models_does_not_create_version():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    client = Mock()
+    client.get_run.return_value = SimpleNamespace(
+        data=SimpleNamespace(tags={}), outputs=SimpleNamespace(model_outputs=[
+            SimpleNamespace(model_id="one"), SimpleNamespace(model_id="two"),
+        ]))
+    client.get_logged_model.side_effect = [
+        SimpleNamespace(name="model", model_id="one", artifact_location="file:///one"),
+        SimpleNamespace(name="model", model_id="two", artifact_location="file:///two"),
+    ]
+    with pytest.raises(ValueError, match="multiple model outputs"):
+        registry.register_run("ambiguous-run", "test-model", client)
+    client.create_model_version.assert_not_called()
 
 
 def test_team_can_promote_a_different_run(tracking):
