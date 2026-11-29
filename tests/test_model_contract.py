@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from amlop_ca1 import train_rz23  # noqa: E402
+from amlop_ca1 import train_abacked, train_rz23  # noqa: E402
 from amlop_ca1.features import REQUIRED_COLUMNS  # noqa: E402
 
 pytestmark = [
@@ -29,7 +29,7 @@ pytestmark = [
     pytest.mark.filterwarnings("ignore:.*Any type hint is inferred as AnyType"),
 ]
 
-TRAINERS = [(train_rz23, ["v1", "v2"])]
+TRAINERS = [(train_rz23, ["v1", "v2"]), (train_abacked, ["v1", "v2"])]
 CASES = [(module, version) for module, versions in TRAINERS for version in versions]
 IDS = [f"{module.CONTRIBUTOR}-{version}" for module, version in CASES]
 METRICS = [f"{split}_{name}" for split in ["valid", "test"]
