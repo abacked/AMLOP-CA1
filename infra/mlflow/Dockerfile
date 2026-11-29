@@ -2,8 +2,9 @@
 # Defaults: SQLite backend store and artifacts in /mlflow inside the container,
 # served through the tracking server (clients get mlflow-artifacts: URIs).
 # Every setting can be overridden with an environment variable, see entrypoint.sh.
-ARG BASE_IMAGE=python:3.12-slim
-FROM ${BASE_IMAGE}
+# Elastic Beanstalk pulls the FROM image itself and does not expand build
+# args, so the base image is written out here.
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
