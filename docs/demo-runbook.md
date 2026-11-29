@@ -5,6 +5,7 @@ Goal: the tutor hands over URLs for `customers_XXX.csv`, `orders_XXX.csv` and `l
 ## The day before
 
 1. Start the AWS Academy Learner Lab. Start `amlop-team7-db` if it is stopped (it auto-starts after 7 days anyway) and check the Elastic Beanstalk MLflow environment is green.
+   Open the MLflow URL from the demo laptop and confirm it loads. Port 80 only allows team IPs, so if the laptop's public IP has changed, update its rule in the EB security group first.
 2. On the demo laptop, from the repository root:
    ```bash
    source .venv/bin/activate          # Windows: .venv\Scripts\activate

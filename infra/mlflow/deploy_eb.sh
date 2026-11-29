@@ -14,11 +14,11 @@
 #   EB_APP_NAME         [amlop-team7-mlflow]
 #   EB_ENV_NAME         [amlop-team7-mlflow-env]
 #   EB_CNAME_PREFIX     [$EB_ENV_NAME]   -> http://<prefix>.<region>.elasticbeanstalk.com
-#   EB_INSTANCE_TYPE    [t3.small]
+#   EB_INSTANCE_TYPE    [t3.medium]   (t3.small hung under MLflow 3)
 #   EB_SERVICE_ROLE     [LabRole]               (AWS Academy Learner Lab)
 #   EB_INSTANCE_PROFILE [LabInstanceProfile]    (AWS Academy Learner Lab)
 #   EB_PLATFORM         [docker]
-#   MLFLOW_WORKERS      [2]
+#   MLFLOW_WORKERS      [1]
 #   MLFLOW_ALLOWED_HOSTS [<env CNAME>,localhost,127.0.0.1]
 # Optional, passed to the container only when set:
 #   MLFLOW_BACKEND_STORE_URI, MLFLOW_ARTIFACTS_DESTINATION,
@@ -29,11 +29,11 @@ AWS_REGION="${AWS_REGION:-us-east-1}"
 EB_APP_NAME="${EB_APP_NAME:-amlop-team7-mlflow}"
 EB_ENV_NAME="${EB_ENV_NAME:-amlop-team7-mlflow-env}"
 EB_CNAME_PREFIX="${EB_CNAME_PREFIX:-$EB_ENV_NAME}"
-EB_INSTANCE_TYPE="${EB_INSTANCE_TYPE:-t3.small}"
+EB_INSTANCE_TYPE="${EB_INSTANCE_TYPE:-t3.medium}"
 EB_SERVICE_ROLE="${EB_SERVICE_ROLE:-LabRole}"
 EB_INSTANCE_PROFILE="${EB_INSTANCE_PROFILE:-LabInstanceProfile}"
 EB_PLATFORM="${EB_PLATFORM:-docker}"
-MLFLOW_WORKERS="${MLFLOW_WORKERS:-2}"
+MLFLOW_WORKERS="${MLFLOW_WORKERS:-1}"
 
 die() { echo "error: $*" >&2; exit 1; }
 

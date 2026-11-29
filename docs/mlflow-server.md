@@ -35,7 +35,7 @@ Nothing is hard-coded. The entrypoint reads these environment variables:
 | `ARTIFACTS_DESTINATION` | `/mlflow/artifacts` | e.g. `s3://bucket/mlflow` |
 | `ALLOWED_HOSTS` | MLflow default (localhost and private IPs) | Comma-separated. Must include the EB CNAME, see below |
 | `CORS_ALLOWED_ORIGINS` | MLflow default (localhost) | Only needed if another web app calls the API from a browser |
-| `WORKERS` | `2` | Server worker processes |
+| `WORKERS` | `2` (EB: `1`) | Server worker processes; `deploy_eb.sh` sets 1 on EB |
 
 MLflow 3 has a security middleware that rejects any request whose `Host`
 header is not on the allowed list (HTTP 403). The defaults only cover
@@ -80,10 +80,10 @@ and artifacts when the container is restarted or recreated.
    ```
 
    The first run does `eb init` (Docker platform, `us-east-1`) and
-   `eb create` with a single `t3.small` instance using the Learner Lab
+   `eb create` with a single `t3.medium` instance using the Learner Lab
    `LabRole` service role and `LabInstanceProfile` instance profile. Later
    runs do `eb deploy` on the existing environment. After that the script
-   sets the environment properties with `eb setenv` (including
+   sets the environment properties with `eb setenv` (`WORKERS=1` and
    `ALLOWED_HOSTS`), waits for `/health` and prints the tracking URI.
    Creating the environment takes around 5 to 10 minutes.
 
@@ -91,11 +91,24 @@ and artifacts when the container is restarted or recreated.
 
    ```bash
    AWS_REGION=us-east-1 EB_APP_NAME=amlop-team7-mlflow \
-   EB_ENV_NAME=amlop-team7-mlflow-env EB_INSTANCE_TYPE=t3.small \
+   EB_ENV_NAME=amlop-team7-mlflow-env EB_INSTANCE_TYPE=t3.medium \
    bash infra/mlflow/deploy_eb.sh
    ```
 
    All settings and their defaults are listed at the top of `deploy_eb.sh`.
+
+   **Why t3.medium and one worker.** Our first deployment on 29 Nov 2026 used
+   `t3.small` with two workers. The instance sat at 85-100% CPU, `/health`
+   timed out and EB configuration updates hung for 20 minutes before rolling
+   back. Moving to `t3.medium` with `WORKERS=1` fixed it: `/health` answers
+   steadily and `mlflow_smoke` passes against
+   `http://amlop-team7-mlflow-env.us-east-1.elasticbeanstalk.com`.
+
+   **Restrict port 80.** MLflow has no login, so do not leave the EB security
+   group open to `0.0.0.0/0`. After the environment is created, replace the
+   default port 80 rule on the instance security group
+   (`awseb-...-AWSEBSecurityGroup-...`) with one `/32` rule per team member's
+   current public IP. When someone's IP changes, update their rule.
 
 5. Useful EB commands (run inside `infra/mlflow/`): `eb status`, `eb health`,
    `eb logs`, `eb open`, `eb terminate amlop-team7-mlflow-env` (deletes the
@@ -154,13 +167,15 @@ a request with that Host header got 200, a request with another Host header got
 - SQLite and the artifacts live on the EB instance's disk
   (`/var/app/mlflow-data`). They survive `eb deploy` and container restarts,
   but are lost if EB replaces or terminates the instance, or when the
-  environment is terminated. When a Learner Lab session ends, AWS Academy
+  environment is terminated: `eb terminate` deletes every stored run and
+  registered model. Changing the instance type also replaces the instance. When a Learner Lab session ends, AWS Academy
   stops running instances; if EB replaces the instance after the lab is
   started again, the data is gone. Run `mlflow_smoke --check-kept` after a lab
   restart if this matters for a demo.
 - SQLite is a single file, so it suits one small instance and a small team
   but not scaling out to several instances.
-- The server has no login and uses plain HTTP on the EB CNAME.
+- The server has no login and uses plain HTTP on the EB CNAME, so port 80 is
+  limited to team IPs in the security group.
 
 The image already accepts `BACKEND_STORE_URI` and `ARTIFACTS_DESTINATION`, so
 the backend and artifact stores can be moved off the instance later by setting

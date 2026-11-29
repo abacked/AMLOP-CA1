@@ -16,23 +16,23 @@ Legend: ✅ done and verified · 🟡 done in code, needs a live AWS check · �
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| AWS RDS MySQL database | 🟡 | `amlop-team7-db` provisioned; Python TLS connection and schema on RDS still to run (`python -m amlop_ca1.db --apply-schema`) |
-| `.py` scripts clean, transform and load new files into RDS tables | ✅ local / 🟡 RDS | `etl.py`; full base load verified on MySQL 8.4 locally |
+| AWS RDS MySQL database | ✅ | `amlop-team7-db` (MySQL 8.4.11): TLS connection with certificate and hostname verification, schema applied (29 Nov) |
+| `.py` scripts clean, transform and load new files into RDS tables | ✅ | `etl.py`; base load into RDS: 949,888 orders, 901,312 customers, 949,871 labels in 5 min 52 s (`LOAD DATA`, 29 Nov) |
 | Retrain all team models on old + new data, named runs per ETL run | ✅ | `pipeline.py` (`etl-<batch>-<time>-<contributor>-<version>`, tag `etl_run`) |
-| Automatic logging to the team MLflow server | ✅ local / 🟡 EB | verified against the MLflow Docker image locally |
+| Automatic logging to the team MLflow server | ✅ | pipeline run `etl-base-20261129T090626Z` logged all four runs to the EB server |
 | New files from public URLs | ✅ | `--url-prefix` or `--*-url`; tested over HTTP |
 | No hard-coded resource config | ✅ | `.env` / environment variables only (`.env.example`) |
-| Runs without manual intervention, under 3 minutes | ✅ local | 50k-row rehearsal end to end in 62 s locally; re-time against RDS + EB |
+| Runs without manual intervention, under 3 minutes | ✅ | RDS + EB, full base data: 120 s wall (112 s in the flow), all four models retrained; 50k-row rehearsal 62 s locally |
 | Outputs easily accessible | ✅ | MLflow UI, Prefect UI artifact, `reports/generated/`, lineage tables |
 
 ## C. ML experiments (25%)
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| MLflow on AWS Elastic Beanstalk with Docker | 🟡 | `infra/mlflow/` + `deploy_eb.sh`; image and smoke test verified locally, not yet deployed |
+| MLflow on AWS Elastic Beanstalk with Docker | ✅ | `amlop-team7-mlflow-env` (t3.medium, `WORKERS=1`), `mlflow_smoke` passes; port 80 limited to team IPs |
 | ≥ 2 model versions per student, logged with params/metrics/model | ✅ | `train_rz23.py` (PR #67), `train_abacked.py` |
 | Diagnose and improve between versions | ✅ | `notebooks/model_rz23.ipynb`, `docs/models-abacked.md` |
-| Compare, register top 2, promote champion | ✅ code / ❌ live | `compare_models.py` (PR #69), `registry.py`; run on the EB server and record the review (#35) |
+| Compare, register top 2, promote champion | ✅ | on the EB server: `@champion` = abacked-v2 (valid PR-AUC 0.4598), `@challenger` = r-z23-v2 (0.4545); team review record (#35) still to write |
 | More robust MLflow architecture with web GenAI (< 10 prompts), summary of changes | ❌ | Must be done by the team in a web chatbot (local coding agents are not allowed for this task). The image already accepts `BACKEND_STORE_URI` / `ARTIFACTS_DESTINATION` |
 
 ## D. Agile & Scrum (15%)
