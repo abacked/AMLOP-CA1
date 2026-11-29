@@ -114,3 +114,22 @@ def test_failed_logging_marks_run_failed(merged, monkeypatch):
         train_rz23.train(merged, version="v1", run_name="broken", device="cpu")
     run = mlflow.search_runs(experiment_names=[train_rz23.EXPERIMENT], filter_string="tags.mlflow.runName = 'broken'")
     assert run["status"].tolist() == ["FAILED"]
+
+
+def test_booster_serialization_uses_stable_model_format(merged, monkeypatch):
+    import pickle
+    from xgboost import Booster
+
+    model = train_rz23.build_model("v1", merged["is_fraud"], "cpu")
+    model.fit(merged[list(REQUIRED_COLUMNS)], merged["is_fraud"])
+    before = model.predict_proba(merged[list(REQUIRED_COLUMNS)])
+    state = model["model"].__getstate__()
+    assert "_Booster" not in state
+    assert isinstance(state["_portable_booster_ubj"], bytes)
+
+    def forbidden_snapshot(*args, **kwargs):
+        raise AssertionError("Native Booster memory snapshots must not be pickled")
+
+    monkeypatch.setattr(Booster, "__getstate__", forbidden_snapshot)
+    restored = pickle.loads(pickle.dumps(model))
+    np.testing.assert_allclose(restored.predict_proba(merged[list(REQUIRED_COLUMNS)]), before)

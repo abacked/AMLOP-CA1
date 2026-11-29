@@ -41,6 +41,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from prefect import flow, get_run_logger, task  # noqa: E402
 from prefect.artifacts import create_markdown_artifact
@@ -109,6 +110,21 @@ def compare_and_register(etl_run, promote):
     return table, promoted
 
 
+def safe_tracking_uri(uri):
+    """Describe a tracking endpoint without publishing credentials or URL tokens."""
+    try:
+        parts = urlsplit(str(uri))
+        if parts.scheme in ("http", "https") and parts.hostname:
+            host = parts.hostname
+            if ":" in host:
+                host = f"[{host}]"
+            port = f":{parts.port}" if parts.port is not None else ""
+            return f"{parts.scheme}://{host}{port}"
+        return f"{parts.scheme or 'local'} tracking store"
+    except ValueError:
+        return "tracking store (address hidden)"
+
+
 @task(name="publish-report", cache_policy=NO_CACHE)
 def publish_report(etl_run, summary, counts, table, promoted, seconds):
     import mlflow
@@ -117,7 +133,7 @@ def publish_report(etl_run, summary, counts, table, promoted, seconds):
         f"# Fraud pipeline run `{etl_run}`",
         "",
         f"- Finished: {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}, total {seconds:.0f}s",
-        f"- MLflow: {mlflow.get_tracking_uri()} (filter `tags.etl_run = '{etl_run}'`)",
+        f"- MLflow: {safe_tracking_uri(mlflow.get_tracking_uri())} (filter `tags.etl_run = '{etl_run}'`)",
         "",
         "## Data load",
         "",

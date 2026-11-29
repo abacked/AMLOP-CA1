@@ -19,6 +19,9 @@ BACKEND_STORE_URI="${BACKEND_STORE_URI:-sqlite:////mlflow/mlflow.db}"
 ARTIFACTS_DESTINATION="${ARTIFACTS_DESTINATION:-/mlflow/artifacts}"
 WORKERS="${WORKERS:-2}"
 
+# No network writes: reject insecure/incomplete durable configuration before startup.
+python /usr/local/bin/storage_preflight.py
+
 set -- mlflow server \
     --host 0.0.0.0 \
     --port "$PORT" \
@@ -34,7 +37,7 @@ if [ -n "${CORS_ALLOWED_ORIGINS:-}" ]; then
     set -- "$@" --cors-allowed-origins "$CORS_ALLOWED_ORIGINS"
 fi
 
-echo "mlflow: port=$PORT backend=${BACKEND_STORE_URI%%://*}:// artifacts=$ARTIFACTS_DESTINATION workers=$WORKERS allowed_hosts=${ALLOWED_HOSTS:-<mlflow default>}"
+echo "mlflow: port=$PORT workers=$WORKERS; storage values hidden"
 
 # When started as root (e.g. /mlflow is a fresh host directory on Elastic
 # Beanstalk), fix ownership of the data folder and drop to the mlflow user.

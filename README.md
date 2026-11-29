@@ -98,3 +98,11 @@ For the RDS setup status, keyed MySQL schema, secure configuration and repeatabl
 See [docs/project-plan.md](docs/project-plan.md) for the initial backlog and acceptance criteria.
 
 GitHub Project: [AMLOP CA1 - Fraud Detection](https://github.com/users/abacked/projects/4). Its `Product backlog` table holds the PBIs and estimates; `Sprint board` tracks their progress.
+
+## Analytics and final validation
+
+Joshua's three SQL analyses and local Prefect flow are documented in [analytics-abacked.md](docs/analytics-abacked.md). They refresh database aggregates on every invocation and publish HTML, CSVs and charts. Configure database credentials privately; the flow does not silently substitute CSVs when RDS is unavailable.
+
+See [feature-decisions.md](docs/feature-decisions.md) for the training-only skew experiment, [mlflow-architecture.md](docs/mlflow-architecture.md) for the proposed durable storage migration, and [submission-checklist.md](docs/submission-checklist.md) for verified results and remaining live checks. Final local validation passed 195 project tests plus seven deployment preflight tests. Local validation does not replace a fresh RDS run or an AWS durability test.
+
+For Windows terminals running MLflow commands, set `$env:PYTHONUTF8 = "1"` before starting Python to support Unicode log output.

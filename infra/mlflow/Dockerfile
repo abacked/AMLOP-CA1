@@ -15,11 +15,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # boto3:   lets ARTIFACTS_DESTINATION point at an S3 bucket later.
 RUN pip install mlflow==3.18.0 pymysql==1.1.2 boto3==1.44.13
 
+# Public trust roots, not credentials. Download over verified HTTPS at build time.
+RUN mkdir -p /opt/aws && python -c "import urllib.request,ssl; p='/opt/aws/rds-us-east-1-bundle.pem'; urllib.request.urlretrieve('https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem',p); ssl.create_default_context(cafile=p)"
+
 RUN useradd --system --create-home --uid 1000 mlflow \
     && mkdir -p /mlflow/artifacts \
     && chown -R mlflow:mlflow /mlflow
 
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY storage_preflight.py /usr/local/bin/storage_preflight.py
 RUN chmod 755 /usr/local/bin/entrypoint.sh
 
 VOLUME ["/mlflow"]

@@ -173,6 +173,22 @@ def test_schema_statements_cover_all_tables():
         assert f"create table if not exists {table}" in text
 
 
+@pytest.mark.parametrize("value,expected", [("true", True), (" YES ", True), ("1", True),
+                                           ("false", False), ("OFF", False), ("0", False)])
+def test_security_flags_accept_explicit_boolean_values(monkeypatch, value, expected):
+    monkeypatch.setenv("DB_SSL_VERIFY_CERT", value)
+    assert db._flag("DB_SSL_VERIFY_CERT", True) is expected
+
+
+@pytest.mark.parametrize("name", ["DB_SSL_VERIFY_CERT", "DB_SSL_VERIFY_IDENTITY", "DB_SSL_DISABLED"])
+def test_invalid_security_flags_fail_without_echoing_values(monkeypatch, name):
+    value = "invalid-sensitive-value"
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name) as error:
+        db._flag(name, True)
+    assert value not in str(error.value)
+
+
 # ------------------------------------------------------------ MySQL load tests
 
 def _admin_settings():
@@ -333,3 +349,47 @@ def test_missing_column_fails_the_batch(mysql_db, tmp_path):
         run(mysql_db, "b1", folder)
     assert query(mysql_db, "SELECT status FROM ingestion_batches")[0][0] == "failed"
     assert query(mysql_db, "SELECT COUNT(*) FROM orders")[0][0] == 0
+
+
+def test_force_reload_claims_running_and_counts_only_new_customers(mysql_db, tmp_path, monkeypatch):
+    folder = write_batch(tmp_path, "b1")
+    first = run(mysql_db, "b1", folder, load_method="insert")
+    original = etl.load_cleaned
+
+    def checked_reload(conn, batch_id, *args, **kwargs):
+        with conn.cursor() as cur:
+            cur.execute("SELECT status,attempt_count,completed_at FROM ingestion_batches WHERE batch_id=%s", (batch_id,))
+            assert cur.fetchone() == ("running", 2, None)
+        return original(conn, batch_id, *args, **kwargs)
+
+    monkeypatch.setattr(etl, "load_cleaned", checked_reload)
+    reloaded = run(mysql_db, "b1", folder, force_reload=True, load_method="insert")
+    assert reloaded["batch_id"] == first["batch_id"]
+    assert reloaded["customers_inserted"] == reloaded["customers_updated"] == 0
+    assert reloaded["orders_inserted"] == reloaded["labels_inserted"] == 0
+    assert query(mysql_db, "SELECT status,attempt_count FROM ingestion_batches") == (("succeeded", 2),)
+    assert query(mysql_db, "SELECT COUNT(*) FROM customers")[0][0] == 3
+
+
+def test_failed_forced_reload_keeps_existing_data_and_retries(mysql_db, tmp_path, monkeypatch):
+    folder = write_batch(tmp_path, "b1")
+    first = run(mysql_db, "b1", folder, load_method="insert")
+    original = etl.load_cleaned
+
+    def failing_reload(conn, batch_id, *args, **kwargs):
+        with conn.cursor() as cur:
+            cur.execute("SELECT status,attempt_count FROM ingestion_batches WHERE batch_id=%s", (batch_id,))
+            assert cur.fetchone() == ("running", 2)
+            cur.execute("DELETE FROM labels")
+        raise OSError("synthetic reload failure")
+
+    monkeypatch.setattr(etl, "load_cleaned", failing_reload)
+    with pytest.raises(OSError, match="synthetic reload failure"):
+        run(mysql_db, "b1", folder, force_reload=True, load_method="insert")
+    assert query(mysql_db, "SELECT status,attempt_count FROM ingestion_batches") == (("failed", 2),)
+    assert query(mysql_db, "SELECT COUNT(*) FROM labels")[0][0] == 3
+    monkeypatch.setattr(etl, "load_cleaned", original)
+    retried = run(mysql_db, "b1", folder, load_method="insert")
+    assert retried["batch_id"] == first["batch_id"]
+    assert retried["customers_inserted"] == 0
+    assert query(mysql_db, "SELECT status,attempt_count FROM ingestion_batches") == (("succeeded", 3),)

@@ -1,52 +1,26 @@
-# Interview presentation plan (#59)
+# Ten-minute presentation and live demonstration
 
-Ten minutes maximum, then the live demo. Numbers marked **TBD** are filled in once the task behind them is done; everything else is from actual results.
+The prepared ten-slide deck distinguishes local model experiments from the shared-server batch and names remaining verification gaps. The presentation totals about nine minutes, leaving one minute for transitions. Rehearse personally before presenting.
 
-## Slides and timing
+| Slide | Topic | Target |
+| --- | --- | --- |
+| 1 | Fraud detection before shipment; Team 7 | 0:30 |
+| 2 | Data quality, 949,871 labelled rows, rejected unmatched labels | 0:45 |
+| 3 | Seven order-time predictors and leakage exclusions | 1:00 |
+| 4 | Composite database keys, relationships and batch lineage | 0:45 |
+| 5 | Four models on a chronological 70/15/15 split | 1:00 |
+| 6 | Joshua's baseline versus nonlinear v2 and review workload | 1:00 |
+| 7 | Live MLflow experiment, linked runs and model registry | 1:15 |
+| 8 | New three-file batch: download, clean, load, retrain, compare | 1:00 |
+| 9 | Existing SQLite deployment and proposed durable RDS/S3 architecture | 1:00 |
+| 10 | Contributions, limitations and interview readiness | 0:45 |
 
-| # | Slide | Time | Content |
-| --- | --- | --- | --- |
-| 1 | Team and problem | 0:30 | SP-buy fraud orders; Trust & Safety reviews flagged orders by hand. Goal: flag risky orders before shipment |
-| 2 | Data | 0:30 | 3 base files, 949,871 merged orders, 12 Nov 2022 to 11 May 2023. 11% fraud (8.1 non-fraud per fraud) |
-| 3 | Cleaning findings | 1:00 | Lowercase country codes, "yes" in `mobile_verified`, 21,501 missing `payment_method` (all MY), spelling variants, 3 date formats, `order_id` repeated across countries (join on country + id), IDs with leading zeros, labels with no order/customer (rejected and logged). All in `cleaning.py` |
-| 4 | Features and transformations | 1:00 | Order-only allowlist: value, items, value per item, country, collect type, payment method, weekday. Excluded: customer history (no as-of time), `refund_value` (leakage), `order_month` (only Nov to May seen). Median impute with missing-value flags and one-hot encoding that ignores unseen categories, fitted on training rows only. No scaling: XGBoost trees are not affected by it |
-| 5 | Model iterations | 1:30 | Split by order date 70/15/15, scored on later orders. r-z23 v1 (XGBoost baseline): precision 0.68 but recall 0.07, misses 93% of fraud. Diagnosis: class imbalance plus 0.5 threshold. v2: fraud class weighted, shallower trees, threshold tuned on validation F1: recall 0.61, F1 0.50, PR-AUC 0.455. abacked v1/v2: **TBD** (#29, #30) |
-| 6 | **Live: MLflow** | 1:30 | Switch to the MLflow UI. Experiment `amlop-ca1-fraud`, compare runs by `valid_pr_auc`, show the top two models in the registry and the champion the team chose (#34, #35) |
-| 7 | RDS design | 1:00 | Tables `customers`, `orders`, `labels` keyed on country + id; labels link orders to customers. `ingestion_batches`, `batch_sources`, `rejected_rows` record every batch and every rejected row. RDS is private, reached through an SSH bastion |
-| 8 | MLflow service and robustness | 1:00 | Docker on Elastic Beanstalk. Original: SQLite and local folders in the container, lost on redeploy. Design from the GenAI conversation (#41): records in RDS database `mlflow`, model files in S3, Beanstalk keeps nothing. **TBD**: applied (#42) and restart test result (#43) |
-| 9 | Automated pipeline | 1:00 | URLs in, clean, load to RDS, retrain every model on old + new data, runs named `<batch>-<contributor>-<version>`, compare and promote. Configuration from environment variables only. Timing: **TBD** (#37) |
-| 10 | Contributions | 0:30 | Who owned what, linked to issues and PRs. Percentages agreed by both members: **TBD** |
+Slide 5/6 numbers describe the recorded local base-data comparison and are labelled accordingly. The shared-server production batch has Joshua v2 validation PR-AUC 0.459817 and Ivin v2 0.454469. Do not combine metrics across different runs or choose settings using the final test set. Explain that class weighting and a validation-selected threshold trade false alarms against missed fraud.
 
-Total 9:30, leaving 30 s of buffer.
+Before the slot, verify the permitted RDS network route and private TLS configuration, shared MLflow access, and each student's local Prefect UI. The new Joshua flow has a 16-second local full-base validation; its live RDS check remains pending. See `analytics-abacked.md`.
 
-## Who presents (proposal, to agree)
+For the group demo, use the tutor's three new URLs only when instructed. Follow `demo-runbook.md`; show lineage, accepted/rejected rows and all four freshly named runs. Successful repeated manifests skip the load; explicit reloads retain the running-batch guard. The previously recorded base retraining run took 120 seconds; that does not guarantee the timing of an unseen batch.
 
-| Slides | Presenter |
-| --- | --- |
-| 1 to 6 | r-z23 (EDA, cleaning, models, comparison) |
-| 7 to 9 | abacked (RDS, MLflow service, ETL) |
-| 10 | Both |
+The current MLflow service retains SQLite and instance-local artifacts. The prepared RDS/S3 migration is not deployed or durability-verified. Historical XGBoost artifacts failed Windows reload; new portable validation artifacts passed. Registry aliases remain unchanged pending actual team review.
 
-Each member must be able to answer questions on every slide.
-
-## Live demo after the presentation
-
-Each pipeline must finish within 3 minutes. Do not open the tutor's URLs before the slot.
-
-1. Before the slot: SSH tunnel running, `.env` filled, MLflow UI open in a browser tab, Prefect server running on each laptop.
-2. Paste the three tutor URLs into the ETL command (#36). Show the row counts and rejected rows.
-3. In MySQL, show the new batch in `ingestion_batches` and the new rows.
-4. Refresh MLflow and filter by the new batch tag; show the new runs, then run `compare_models --batch <batch>` and discuss whether the champion should change.
-5. Each member runs their own Prefect flow and shows the query results and charts.
-
-## Likely questions
-
-| Question | Short answer |
-| --- | --- |
-| Why not use the customer fields? | The snapshot has no as-of time, so we can't prove the values were known before the order shipped. Using them risks leakage |
-| Why is `refund_value` excluded? | Refunds are usually recorded after the order and their timing isn't verified; using them could predict fraud from its consequence |
-| Why split by date, not randomly? | The model scores future orders, so it is tested on later orders than it was trained on |
-| Why PR-AUC, not accuracy? | With 11% fraud, predicting "not fraud" for everything is 89% accurate. PR-AUC measures how well fraud is ranked above non-fraud |
-| What does v2 cost the analysts? | Precision 0.43: about 4 in 10 flagged orders are fraud, versus 7 in 10 for v1, but v2 catches 61% of fraud instead of 7% |
-| What happens if the same batch is loaded twice? | Planned in #24: the batch is identified by the hash of its three files, and a batch that already succeeded is skipped. **TBD**: confirm once built |
-| What if MLflow is redeployed? | Once #42 is applied, records are in RDS and files in S3, so nothing is lost. If `BACKEND_STORE_URI` is missing it falls back to SQLite, which the smoke test catches |
+Agree the presenters and contribution percentages together. Do not infer agreement or rehearsal attendance from this plan. Each member must understand the full group pipeline and demonstrate their own individual analysis.

@@ -154,3 +154,28 @@ def test_pipeline_loads_retrains_registers_and_reports(tracking, tmp_path, monke
         with admin.cursor() as cur:
             cur.execute(f"DROP DATABASE IF EXISTS `{name}`")
         admin.close()
+
+
+@pytest.mark.parametrize("uri,expected", [
+    ("https://user:password@example.com:8443/private-token?token=secret#fragment", "https://example.com:8443"),
+    ("http://[::1]:5000/a?token=secret", "http://[::1]:5000"),
+    ("sqlite:////private/location/tracking.db", "sqlite tracking store"),
+    ("https://example.com:invalid", "tracking store (address hidden)"),
+])
+def test_tracking_description_does_not_publish_credentials_or_tokens(uri, expected):
+    from amlop_ca1.pipeline import safe_tracking_uri
+    assert safe_tracking_uri(uri) == expected
+
+
+def test_published_report_redacts_tracking_credentials(tmp_path, monkeypatch):
+    from amlop_ca1 import pipeline
+    captured = {}
+    monkeypatch.setattr(pipeline, "REPORT_DIR", tmp_path)
+    monkeypatch.setattr(pipeline, "create_markdown_artifact", lambda **kw: captured.update(kw))
+    monkeypatch.setattr(mlflow, "get_tracking_uri", lambda: "http://example-user:example-password@example.com/private-token?token=example-secret")
+    target = pipeline.publish_report.fn("safe-review", {}, {}, pd.DataFrame(), [], 1)
+    report = Path(target).read_text()
+    assert "http://example.com" in report
+    for sensitive in ("example-user", "example-password", "private-token", "example-secret"):
+        assert sensitive not in report
+        assert sensitive not in captured["markdown"]
