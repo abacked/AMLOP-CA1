@@ -112,6 +112,7 @@ PYTHONPATH=src python -m amlop_ca1.registry --promote-run <run_id>
 | SSL error about the hostname | `DB_HOST` is not the RDS endpoint | Use the endpoint itself so the certificate matches |
 | `Access denied` on insert | Using a read-only analytics user for the ETL | Use the ETL user |
 | `batch ... is already running` | A previous run was killed mid-load | Run the `UPDATE` printed in the message, then re-run |
+| Pipeline stops in `train-model` | One model failed. Nothing was registered, so the champion is unchanged, but the batch is already loaded | Fix the cause, then re-run with `--retrain-if-unchanged` (a plain re-run skips training) |
 | Download fails | The URL needs a browser or is wrong | Download the three files into `data/` and use `--batch <batch> --data-dir data` |
 | MLflow `403` | The Elastic Beanstalk host name is missing from `ALLOWED_HOSTS` | See `docs/mlflow-server.md` |
 | Smoke test: `artifacts are not stored on the server` | Server not started with an artifact destination | Set `ARTIFACTS_DESTINATION` and redeploy |
