@@ -33,10 +33,16 @@ pytestmark = [
 ]
 
 
+def is_lfs_pointer(path):
+    with open(path, "rb") as handle:
+        return handle.read(40).startswith(b"version https://git-lfs")
+
+
 @pytest.fixture(scope="module")
 def batch_dir(tmp_path_factory):
-    if not (DATA_DIR / "labels_base.csv").exists():
-        pytest.skip(f"_base CSVs not found in {DATA_DIR}")
+    labels_file = DATA_DIR / "labels_base.csv"
+    if not labels_file.exists() or is_lfs_pointer(labels_file):
+        pytest.skip(f"_base CSVs not found in {DATA_DIR} (or they are Git LFS pointers)")
     logging.getLogger("amlop_ca1").setLevel(logging.ERROR)
     customers, orders, labels = cleaning.load_batch(DATA_DIR, "base")
     labels = labels.sample(SAMPLE_LABELS, random_state=0)

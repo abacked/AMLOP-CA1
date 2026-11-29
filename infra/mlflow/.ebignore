@@ -1,0 +1,9 @@
+# Only the files EB needs to build and run the container are uploaded.
+*
+!Dockerfile
+!Dockerrun.aws.json
+!entrypoint.sh
+!.ebextensions/
+!.ebextensions/**
+!.platform/
+!.platform/**
