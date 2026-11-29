@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base CSVs are Git LFS files; CI does not download them.
+          lfs: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      # Without LFS, data/*.csv are small pointer files. Point the data-backed
+      # tests at an empty folder so they skip instead of parsing the pointers.
+      - name: Detect missing base data
+        run: |
+          if head -c 40 data/labels_base.csv 2>/dev/null | grep -q "git-lfs"; then
+            mkdir -p "$RUNNER_TEMP/no-data"
+            echo "SPBUY_DATA_DIR=$RUNNER_TEMP/no-data" >> "$GITHUB_ENV"
+            echo "Base CSVs are LFS pointers; data-backed tests will skip."
+          fi
+
+      - name: Run tests
+        env:
+          PYTHONPATH: src
+          MLFLOW_DISABLE_AGENT_HINT: "1"
+        run: python -m pytest -q
+
+  mlflow-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Build MLflow server image
+        run: docker build -t amlop-mlflow infra/mlflow
+
+      - name: Check the server starts and is healthy
+        run: |
+          docker run -d --name mlflow -p 5000:5000 amlop-mlflow
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:5000/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs mlflow
+          exit 1
+
+      - name: Check the EB deploy script parses
+        run: bash -n infra/mlflow/deploy_eb.sh
