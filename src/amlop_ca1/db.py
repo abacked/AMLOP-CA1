@@ -26,6 +26,7 @@ import pymysql
 
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "infra" / "schema.sql"
 TRUE_VALUES = {"1", "true", "yes", "on"}
+FALSE_VALUES = {"0", "false", "no", "off"}
 LOOPBACK_NAMES = {"localhost"}
 
 
@@ -67,7 +68,12 @@ def _flag(name, default):
     value = os.environ.get(name)
     if value is None or value.strip() == "":
         return default
-    return value.strip().lower() in TRUE_VALUES
+    normalized = value.strip().lower()
+    if normalized in TRUE_VALUES:
+        return True
+    if normalized in FALSE_VALUES:
+        return False
+    raise ValueError(f"{name} must be true/false, yes/no, on/off or 1/0")
 
 
 def _is_loopback(host):

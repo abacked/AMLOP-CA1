@@ -62,6 +62,38 @@ def test_top_two_are_registered_with_aliases(tracking):
     assert champion.run_id == best and challenger.run_id == second
     assert [p["alias"] for p in promoted] == ["champion", "challenger"]
     assert champion.tags["contributor"] == "a"
+    for alias in ("champion", "challenger"):
+        restored = mlflow.sklearn.load_model(f"models:/test-model@{alias}")
+        assert restored.predict([[0], [1]]).tolist() == [0, 0]
+
+
+def test_register_legacy_run_keeps_run_artifact_path():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    client = Mock()
+    client.get_run.return_value = SimpleNamespace(data=SimpleNamespace(tags={}), outputs=None)
+    client.create_model_version.return_value = SimpleNamespace(version="1")
+    assert registry.register_run("legacy-run", "legacy-model", client) == "1"
+    assert client.create_model_version.call_args.kwargs["source"] == "runs:/legacy-run/model"
+
+
+def test_register_ambiguous_logged_models_does_not_create_version():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    client = Mock()
+    client.get_run.return_value = SimpleNamespace(
+        data=SimpleNamespace(tags={}), outputs=SimpleNamespace(model_outputs=[
+            SimpleNamespace(model_id="one"), SimpleNamespace(model_id="two"),
+        ]))
+    client.get_logged_model.side_effect = [
+        SimpleNamespace(name="model", model_id="one", artifact_location="file:///one"),
+        SimpleNamespace(name="model", model_id="two", artifact_location="file:///two"),
+    ]
+    with pytest.raises(ValueError, match="multiple model outputs"):
+        registry.register_run("ambiguous-run", "test-model", client)
+    client.create_model_version.assert_not_called()
 
 
 def test_team_can_promote_a_different_run(tracking):
@@ -154,3 +186,28 @@ def test_pipeline_loads_retrains_registers_and_reports(tracking, tmp_path, monke
         with admin.cursor() as cur:
             cur.execute(f"DROP DATABASE IF EXISTS `{name}`")
         admin.close()
+
+
+@pytest.mark.parametrize("uri,expected", [
+    ("https://user:password@example.com:8443/private-token?token=secret#fragment", "https://example.com:8443"),
+    ("http://[::1]:5000/a?token=secret", "http://[::1]:5000"),
+    ("sqlite:////private/location/tracking.db", "sqlite tracking store"),
+    ("https://example.com:invalid", "tracking store (address hidden)"),
+])
+def test_tracking_description_does_not_publish_credentials_or_tokens(uri, expected):
+    from amlop_ca1.pipeline import safe_tracking_uri
+    assert safe_tracking_uri(uri) == expected
+
+
+def test_published_report_redacts_tracking_credentials(tmp_path, monkeypatch):
+    from amlop_ca1 import pipeline
+    captured = {}
+    monkeypatch.setattr(pipeline, "REPORT_DIR", tmp_path)
+    monkeypatch.setattr(pipeline, "create_markdown_artifact", lambda **kw: captured.update(kw))
+    monkeypatch.setattr(mlflow, "get_tracking_uri", lambda: "http://example-user:example-password@example.com/private-token?token=example-secret")
+    target = pipeline.publish_report.fn("safe-review", {}, {}, pd.DataFrame(), [], 1)
+    report = Path(target).read_text()
+    assert "http://example.com" in report
+    for sensitive in ("example-user", "example-password", "private-token", "example-secret"):
+        assert sensitive not in report
+        assert sensitive not in captured["markdown"]

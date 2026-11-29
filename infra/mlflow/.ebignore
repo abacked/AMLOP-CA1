@@ -3,6 +3,7 @@
 !Dockerfile
 !Dockerrun.aws.json
 !entrypoint.sh
+!storage_preflight.py
 !.ebextensions/
 !.ebextensions/**
 !.platform/

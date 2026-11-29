@@ -68,8 +68,18 @@ def register_run(run_id, model_name=MODEL_NAME, client=None):
             model_name, description="SP-buy order fraud detector (Team 7). Use the champion alias.",
         )
     run = client.get_run(run_id)
+    # MLflow 3 stores log_model(name="model") under a logged-model ID, not
+    # necessarily under runs/<run_id>/artifacts/model. Resolve that actual
+    # location before creating a registry version; keep legacy runs supported.
+    outputs = getattr(getattr(run, "outputs", None), "model_outputs", None) or []
+    candidates = [client.get_logged_model(output.model_id) for output in outputs]
+    candidates = [model for model in candidates if model.name == "model"]
+    if len(candidates) > 1:
+        raise ValueError("Run has multiple model outputs named model; choose one explicitly")
+    source = candidates[0].artifact_location if candidates else f"runs:/{run_id}/model"
+    model_options = {"model_id": candidates[0].model_id} if candidates else {}
     version = client.create_model_version(
-        model_name, source=f"runs:/{run_id}/model", run_id=run_id,
+        model_name, source=source, run_id=run_id, **model_options,
         tags={key: run.data.tags.get(key, "") for key in ("contributor", "version", "batch", "etl_run")},
     )
     return version.version

@@ -46,6 +46,9 @@ command -v aws >/dev/null 2>&1 && {
 # eb works on the current folder, so run from the folder holding the Dockerfile.
 cd "$(dirname "$0")"
 
+# This validates configuration, not credentials or an AWS migration. Never logs URIs.
+python storage_preflight.py --deployment
+
 echo "==> eb init $EB_APP_NAME ($EB_PLATFORM, $AWS_REGION)"
 eb init "$EB_APP_NAME" --platform "$EB_PLATFORM" --region "$AWS_REGION"
 
@@ -78,9 +81,15 @@ settings=(
 [ -n "${MLFLOW_BACKEND_STORE_URI:-}" ] && settings+=("BACKEND_STORE_URI=$MLFLOW_BACKEND_STORE_URI")
 [ -n "${MLFLOW_ARTIFACTS_DESTINATION:-}" ] && settings+=("ARTIFACTS_DESTINATION=$MLFLOW_ARTIFACTS_DESTINATION")
 [ -n "${MLFLOW_CORS_ALLOWED_ORIGINS:-}" ] && settings+=("CORS_ALLOWED_ORIGINS=$MLFLOW_CORS_ALLOWED_ORIGINS")
+[ -n "${MLFLOW_REQUIRE_DURABLE_STORAGE:-}" ] && settings+=("REQUIRE_DURABLE_STORAGE=$MLFLOW_REQUIRE_DURABLE_STORAGE")
 
-echo "==> setting environment properties: ${settings[*]%%=*}"
-eb setenv -e "$EB_ENV_NAME" "${settings[@]}" --timeout 30
+setting_names=()
+for setting in "${settings[@]}"; do setting_names+=("${setting%%=*}"); done
+echo "==> setting environment property names only: ${setting_names[*]}"
+# EB CLI output may echo settings on failure; retain no raw credential diagnostics.
+if ! eb setenv -e "$EB_ENV_NAME" "${settings[@]}" --timeout 30 >/dev/null 2>&1; then
+    die "eb setenv failed (output hidden to protect secrets); inspect AWS status privately"
+fi
 
 echo "==> checking http://$CNAME/health"
 for _ in $(seq 1 20); do

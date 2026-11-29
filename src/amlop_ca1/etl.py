@@ -235,15 +235,18 @@ def rows_for(frame, columns, batch_id):
 
 # ---------------------------------------------------------------- load
 
-def claim_batch(conn, manifest, suffix):
-    """Insert or re-claim the batch row. Returns (batch_id, previous_status)."""
+def claim_batch(conn, manifest, suffix, force_reload=False):
+    """Atomically claim a batch, including succeeded batches on explicit reload.
+
+    Running batches are never reclaimed. Returns (batch_id, previous_status).
+    """
     with conn.cursor() as cur:
         cur.execute(
             "SELECT batch_id, status FROM ingestion_batches WHERE manifest_sha256 = %s FOR UPDATE",
             (manifest,),
         )
         row = cur.fetchone()
-        if row and row[1] == "succeeded":
+        if row and row[1] == "succeeded" and not force_reload:
             conn.commit()
             return row[0], "succeeded"
         if row and row[1] == "running":
@@ -422,14 +425,14 @@ def load_cleaned(conn, batch_id, cleaned, cleaner_rejects, input_rows, sources, 
             f"SELECT COUNT(*) FROM stage_customers s JOIN customers t ON {_join('customers')} "
             f"WHERE {_differs('customers')}")
         stats["customers_updated"] = cur.fetchone()[0]
+        _execute(cur, f"SELECT COUNT(*) FROM stage_customers s LEFT JOIN customers t ON "
+                    f"{_join('customers')} WHERE t.customer_id IS NULL")
+        stats["customers_inserted"] = cur.fetchone()[0]
         update_cols = [c for c in CUSTOMER_DB_COLUMNS if c not in KEYS["customers"]]
         _execute(cur, 
             f"INSERT INTO customers ({', '.join(CUSTOMER_DB_COLUMNS)}, batch_id) "
             f"SELECT {', '.join('s.' + c for c in CUSTOMER_DB_COLUMNS)}, s.batch_id FROM stage_customers s "
             f"ON DUPLICATE KEY UPDATE " + ", ".join(f"{c} = s.{c}" for c in update_cols))
-        _execute(cur, f"SELECT COUNT(*) FROM stage_customers s JOIN customers t ON {_join('customers')} "
-                    f"WHERE t.batch_id = %s", (batch_id,))
-        stats["customers_inserted"] = cur.fetchone()[0]
 
         # Labels: reject conflicts, labels of quarantined orders and missing parents.
         label_checks = [
@@ -507,7 +510,7 @@ def run_etl(batch, data_dir="data", url_prefix=None, urls=None, conn=None, force
     conn = conn or db.connect()
     try:
         db.apply_schema(conn)
-        batch_id, previous = claim_batch(conn, manifest, batch)
+        batch_id, previous = claim_batch(conn, manifest, batch, force_reload=force_reload)
         summary = {"batch": batch, "batch_id": batch_id, "manifest_sha256": manifest}
         if previous == "succeeded" and not force_reload:
             logger.info("batch %s (%s) already loaded; skipping load", batch, batch_id)

@@ -11,3 +11,4 @@ mlflow==3.18.0
 xgboost==3.4.1
 PyMySQL==1.1.2
 prefect==3.9.4
+seaborn==0.13.2

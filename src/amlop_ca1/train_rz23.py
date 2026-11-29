@@ -38,7 +38,7 @@ from sklearn.metrics import (
 from sklearn.frozen import FrozenEstimator
 from sklearn.model_selection import FixedThresholdClassifier
 from sklearn.pipeline import Pipeline
-from xgboost import XGBClassifier
+from xgboost import Booster, XGBClassifier
 
 from amlop_ca1 import cleaning
 from amlop_ca1.features import REQUIRED_COLUMNS, make_feature_pipeline
@@ -51,6 +51,32 @@ PARAMS = {
     "v1": {"n_estimators": 300, "max_depth": 6, "learning_rate": 0.1},
     "v2": {"n_estimators": 300, "max_depth": 4, "learning_rate": 0.1},
 }
+
+
+class PortableXGBClassifier(XGBClassifier):
+    """Pickle the learned booster as stable UBJSON, not a native memory snapshot.
+
+    XGBoost's normal Booster pickle uses a platform-dependent serialization
+    buffer. Explicit save_model/load_model format is suitable for a Linux
+    training server and a Windows demo client using the same Python packages.
+    The surrounding sklearn preprocessing and threshold wrapper are unchanged.
+    """
+
+    def __getstate__(self):
+        state = self.__dict__.copy()
+        booster = state.pop("_Booster", None)
+        if booster is not None:
+            state["_portable_booster_ubj"] = bytes(booster.save_raw(raw_format="ubj"))
+        return state
+
+    def __setstate__(self, state):
+        state = state.copy()
+        payload = state.pop("_portable_booster_ubj", None)
+        if payload is not None:
+            booster = Booster()
+            booster.load_model(bytearray(payload))
+            state["_Booster"] = booster
+        self.__dict__.update(state)
 
 
 def pick_device(device="auto"):
@@ -75,7 +101,7 @@ def build_model(version, y_train, device):
     params = dict(PARAMS[version])
     if version == "v2":
         params["scale_pos_weight"] = (y_train == 0).sum() / y_train.sum()
-    model = XGBClassifier(**params, tree_method="hist", device=device, random_state=42)
+    model = PortableXGBClassifier(**params, tree_method="hist", device=device, random_state=42)
     return Pipeline([("features", features), ("model", model)])
 
 
