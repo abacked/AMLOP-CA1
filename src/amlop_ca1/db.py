@@ -107,7 +107,8 @@ class DbConfig:
     def describe(self):
         """Safe one-line description for logs (no password)."""
         tls = "tls" if self.ssl_ca else "no-tls(local)"
-        return f"mysql://{self.user}@{self.host}:{self.port}/{self.database} [{tls}]"
+        host = self.host if _is_loopback(self.host) else "<DB_HOST hidden>"
+        return f"mysql://{host}:{self.port}/{self.database} [{tls}]"
 
     def connect_kwargs(self):
         kwargs = dict(

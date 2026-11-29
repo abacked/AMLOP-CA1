@@ -26,6 +26,7 @@ import os
 import mlflow
 from mlflow import MlflowClient
 
+from amlop_ca1 import db
 from amlop_ca1.compare_models import compare
 
 
@@ -120,7 +121,9 @@ def main(argv=None):
     parser.add_argument("--promote-run", help="make this run id the champion instead")
     parser.add_argument("--model-name", default=MODEL_NAME)
     parser.add_argument("--dry-run", action="store_true", help="only print the ranking")
+    parser.add_argument("--env-file", default=".env")
     args = parser.parse_args(argv)
+    db.load_dotenv(args.env_file)
 
     if args.promote_run:
         version = promote_run(args.promote_run, args.model_name)

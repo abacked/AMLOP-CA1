@@ -37,7 +37,9 @@ Missing/invalid dates remain SQL `NULL`, with flags distinguishing failed parsin
 
 Customer history and refunds are retained for storage/retrospective analysis. A batch timestamp does not establish prediction-time availability: these fields must remain outside the feature allowlist until verified. Schema work does not change PR #14.
 
-## Repeatable setup (Windows and Linux)
+## Repeatable setup (Windows, macOS and Linux)
+
+Quick path: `python scripts/configure_env.py` creates `.env` from `.env.example`, downloads `global-bundle.pem` into `certs/` (git-ignored), and asks for the endpoint, user and password with hidden input. Then `PYTHONPATH=src python -m amlop_ca1.db --apply-schema` checks the TLS connection (it prints the server version and TLS cipher, never the endpoint or password), applies the schema and prints row counts. Our Python code loads `.env` itself. The manual steps below are the same on macOS as on Linux.
 
 1. Use the MySQL 8.4 client and an account with schema-creation privileges on the existing `fraud_detection` database. Keep the application account limited to the ETL/query privileges it needs; it should not have global/admin privileges.
 2. Copy `.env.example` to local `.env` and fill it privately. `.env` is ignored by Git. It is not loaded automatically: export the selected `DB_*` values in your shell or use an explicit dotenv/config loader in the future ETL. `DATABASE_URL` is an alternative for future SQLAlchemy callers, not a TLS configuration by itself. If using it, URL-encode username/password and configure verified TLS separately. Do not mix fallback credentials between styles.
@@ -90,9 +92,13 @@ The ETL in #24/#25 must implement this protocol; SQL uniqueness/FKs alone do not
 5. Compare existing canonical business records without the lineage `batch_id`. Identical records are no-ops; differing orders/labels are quarantined. For now, differing customer snapshots are also quarantined rather than overwritten: legitimate activity changes need an agreed, timestamped versioning policy. This conservative policy may reduce future-batch coverage and needs team review. Current tables are not customer history snapshots. Keep per-batch source evidence even for no-ops; the business row's batch ID remains its first accepted batch.
 6. In one data transaction, insert customers/orders before labels, then write reject records, final per-source counts and the succeeded state with completion time. On failure roll back data and summaries, and persist a sanitized failure status separately. Retry a failed hash using the same batch ID after clearing prior attempt summaries/reasons, with no silent `REPLACE`, `INSERT IGNORE` or last-write-wins. Error text must not contain passwords, connection URLs or raw sensitive rows.
 
-This protocol is designed here; loading, atomic claims, retries, state transitions and customer versioning are not implemented or verified by the schema tests. Labels may arrive in a later batch and reference existing parents; all three parent rows need not originate from the same batch.
+Labels may arrive in a later batch and reference existing parents; all three parent rows need not originate from the same batch.
+
+**Implemented (29 Nov 2026):** `src/amlop_ca1/etl.py` implements this protocol. See [etl-pipeline.md](etl-pipeline.md). One deliberate change from step 5: a differing customer row is treated as a newer activity snapshot and replaces the stored values (keeping the first `batch_id`), instead of being quarantined. The "last 50 days" fields move between batches for every returning customer, so quarantining would have rejected their new labels. Differing orders and labels are still quarantined. Stale `running` claims are not recovered automatically; the error message gives the `UPDATE` to run after confirming the old worker stopped.
 
 ## Local validation and remaining live checks
+
+29 Nov 2026: all 14 schema tests also passed against a local **MySQL 8.4.13** container, the same major version as RDS. The ETL tests in `tests/test_etl.py` use the same `MYSQL_TEST_*` variables. The TLS code path was checked against that container with certificate verification on (`Ssl_cipher` TLS_AES_256_GCM_SHA384). Connecting to the real RDS instance from a team laptop still has to be run by a team member with the Learner Lab credentials.
 
 Validation on 22 November 2026: **51 tests passed** with warnings treated as errors, comprising 37 existing cleaning tests and 14 schema tests against an isolated local MySQL **8.0.44** server. The schema was applied twice, and cleaned synthetic orders were inserted and read back without losing keys or nullable values. This does not establish compatibility with every MySQL 8.4 setting or verify Python connectivity to RDS 8.4.11. No RDS data or configuration was changed.
 
