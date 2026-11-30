@@ -1,13 +1,13 @@
 # Deployment and troubleshooting runbook (#58)
 
-How to set up, run and check the team services. For IT managers and both team members. The detailed guides arrive with PR #74: `docs/database.md` (RDS), `docs/mlflow-server.md` (MLflow on Elastic Beanstalk), `docs/etl-pipeline.md` (ETL and retraining) and `docs/demo-runbook.md` (interview steps). This page is the overview and the first place to look when something breaks.
+How to set up, run and check the team services. For IT managers and both team members. The detailed guides are `docs/database.md` (RDS), `docs/mlflow-server.md` (MLflow on Elastic Beanstalk), `docs/etl-pipeline.md` (ETL and retraining) and `docs/demo-runbook.md` (interview steps). MLflow storage on RDS and S3 is in `docs/mlflow-architecture.md` and `docs/mlflow-durability.md` (PR #77). This page is the overview and the first place to look when something breaks.
 
 ## Services
 
 | Service | Where | Owner task |
 | --- | --- | --- |
 | RDS MySQL `amlop-team7-db`, database `fraud_detection` | us-east-1. Only team IPs can connect, TLS required | #22, #23 |
-| MLflow tracking server and model registry | Docker on Elastic Beanstalk (`amlop-team7-mlflow-env`, t3.medium). Port 80 only allows team IPs | #26, #28 |
+| MLflow tracking server and model registry | Docker on Elastic Beanstalk (`amlop-team7-mlflow-env`, t3.medium). Port 80 only allows team IPs. Records in the RDS database `mlflow`, model files in a private S3 bucket | #26, #28, #42 |
 | ETL and retraining | Prefect flow `fraud-etl-retrain` (`python -m amlop_ca1.pipeline`), run from a team laptop | #24, #25, #36 |
 | Individual analytics | Each student's Prefect flow on their own laptop | #47, #52 |
 
@@ -60,12 +60,19 @@ PYTHONPATH=src python -m amlop_ca1.mlflow_smoke
 
 It checks the server is reachable, logs a run, confirms the artifacts are stored on the server, reloads the model, registers it and loads it through the registry, then cleans up. To check persistence, run it with `--keep`, restart or redeploy the environment, then run it with `--check-kept`.
 
-Current storage: SQLite and model files on the instance's disk. The more robust design (#41) moves the records to an RDS database `mlflow` and the model files to S3. The image already reads both settings, so the switch is configuration only (#42):
+Storage (#41, #42): the runs, metrics and model registry are in a separate RDS database `mlflow`, and the model files are in a private, versioned, encrypted S3 bucket under `mlflow/`. Nothing is kept on the instance's disk, so runs and models survive a restart and a replacement of the instance (both checked on 30 Nov in #43). Evidence: `docs/mlflow-durability.md`.
 
-- `BACKEND_STORE_URI`: `mysql+pymysql://<user>:<password>@<rds-endpoint>:3306/mlflow`
-- `ARTIFACTS_DESTINATION`: `s3://<bucket>/mlflow`
+The settings are private Elastic Beanstalk environment properties, never in the image or in Git. `infra/mlflow/durable.env.example` lists them with placeholders, and `deploy_eb.sh` passes them on:
 
-Set them as Elastic Beanstalk environment properties, never in the image.
+- `MLFLOW_BACKEND_STORE_URI`: `mysql+pymysql://<user>:<password>@<rds-endpoint>:3306/mlflow?ssl_ca=<CA path>&ssl_check_hostname=true`
+- `MLFLOW_ARTIFACTS_DESTINATION`: `s3://<bucket>/mlflow`
+- `MLFLOW_REQUIRE_DURABLE_STORAGE=true`: the server refuses to start without RDS and S3, instead of quietly using its disk
+
+The MLflow database user can only read and write `mlflow.*` and cannot reach `fraud_detection`. S3 access comes from `LabInstanceProfile`, so there are no AWS keys in the image. Check the settings before a deploy (offline, it does not connect to AWS):
+
+```bash
+python infra/mlflow/storage_preflight.py --deployment
+```
 
 ## New data batch
 
@@ -99,8 +106,8 @@ PYTHONPATH=src python -m amlop_ca1.registry --promote-run <run_id>
 
 ## Persistence limits and backups
 
-- Until #42 is applied, MLflow keeps its records and model files on the Elastic Beanstalk instance's disk. They survive a container restart but are lost if the instance is replaced or the environment is rebuilt. Re-running the pipeline recreates all runs.
-- Everything is in one AWS Academy Learner Lab account. If the account is shut down (over budget or limits) or expires, RDS and Elastic Beanstalk are deleted together. Keep a local copy before the interview: a `mysqldump` of `fraud_detection`.
+- MLflow records are in RDS and model files in S3 (#42), so they survive a restart, a redeploy and a replacement of the instance (#43). Changing the backend URL does not copy existing runs: back up first and move them with `infra/mlflow/migrate_metadata.py` (see `docs/mlflow-architecture.md`). A new MLflow version can change the database schema; follow the migration steps in `docs/mlflow-durability.md`.
+- Everything is in one AWS Academy Learner Lab account. If the account is shut down (over budget or limits) or expires, RDS, S3 and Elastic Beanstalk are deleted together. Keep a local copy before the interview: a `mysqldump` of `fraud_detection`.
 - A stopped RDS instance restarts by itself after 7 days.
 
 ## Troubleshooting
@@ -115,6 +122,7 @@ PYTHONPATH=src python -m amlop_ca1.registry --promote-run <run_id>
 | Pipeline stops in `train-model` | One model failed. Nothing was registered, so the champion is unchanged, but the batch is already loaded | Fix the cause, then re-run with `--retrain-if-unchanged` (a plain re-run skips training) |
 | Download fails | The URL needs a browser or is wrong | Download the three files into `data/` and use `--batch <batch> --data-dir data` |
 | MLflow `403` | The Elastic Beanstalk host name is missing from `ALLOWED_HOSTS` | See `docs/mlflow-server.md` |
-| Smoke test: `artifacts are not stored on the server` | Server not started with an artifact destination | Set `ARTIFACTS_DESTINATION` and redeploy |
+| Smoke test: `artifacts are not stored on the server` | Server not started with an artifact destination | Set `MLFLOW_ARTIFACTS_DESTINATION` to the S3 path and redeploy |
+| MLflow container stops at startup with a storage error | RDS or S3 setting missing, still a placeholder, or without `ssl_ca` and `ssl_check_hostname=true` | Run `storage_preflight.py --deployment` with the same settings, fix, redeploy |
 | Elastic Beanstalk health is Severe, `/health` times out | Instance too small or too many workers | Use t3.medium with `WORKERS=1` |
 | Pipeline over 3 minutes | Slow network to us-east-1 | Load the base batch before the demo; it is skipped on re-runs |
